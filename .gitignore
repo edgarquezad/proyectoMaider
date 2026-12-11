@@ -1,0 +1,44 @@
+﻿# Java compilado
+*.class
+*.jar
+*.war
+*.ear
+
+# Carpetas de compilacion
+out/
+target/
+build/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Eclipse
+.project
+.classpath
+.settings/
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+*.log.*
+*.lck
+
+# Archivos temporales
+*.tmp
+*.bak
+
+# Almacenes y certificados
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# Configuracion local
+.env
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
