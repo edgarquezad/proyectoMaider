@@ -101,7 +101,6 @@ public class Usuario implements Serializable {
                 ", email='" + email + '\'' +
                 ", usuario='" + usuario + '\'' +
                 ", password='" + password + '\'' +
-
                 '}';
     }
 }

@@ -32,7 +32,7 @@ public class Menus {
                 nombreUsuario, password);
     }
 
-    public void iniciarSession(Scanner scanner) {
+    public Usuario iniciarSession(Scanner scanner) {
         System.out.println("--- INICIO DE SESION ---");
 
         System.out.print("Usuario: ");
@@ -40,5 +40,7 @@ public class Menus {
 
         System.out.print("Password: ");
         String password = scanner.nextLine();
+        return new  Usuario(null,null,0,null,usuario,password);
+
     }
 }

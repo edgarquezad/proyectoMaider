@@ -57,8 +57,15 @@ public class Cliente {
                         break;
 
                     case 2:
-                        menus.iniciarSession(scanner);
+
+                        salida.writeObject("IniciarSession");
+                        salida.writeObject(menus.iniciarSession(scanner));
+                        salida.flush();
+
+                        String respuestaLogin = entrada.readObject().toString();
+                        System.out.println(respuestaLogin);
                         break;
+
 
                     case 0:
                         System.out.println("Saliendo...");
