@@ -1,5 +1,6 @@
 package Modelo;
 
+import Utils.GestorLogs;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.security.MessageDigest;
@@ -9,12 +10,21 @@ import java.security.spec.InvalidKeySpecException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.logging.Level;
 
 
 public class GestorDeUsuarios {
     private final List<Usuario> listUsuariosExistentes = new ArrayList<>();
+    private final SecureRandom secureRandom = new SecureRandom();
 
     public synchronized boolean registrarUsuario(Usuario usuario) {
+        if (usuario == null
+                || usuario.getUsuario() == null
+                || usuario.getPassword() == null
+                || usuario.getPassword().isEmpty()
+                || usuario.getUsuario().isEmpty()) {
+            return false;
+        }
 
         for (Usuario u : listUsuariosExistentes) {
             if (u.getUsuario().equalsIgnoreCase(usuario.getUsuario())) {
@@ -33,13 +43,12 @@ public class GestorDeUsuarios {
 
     }
 
-    public boolean generarHash(Usuario usuario, String password) {
-
+    private boolean generarHash(Usuario usuario, String password) {
 
         try {
             //generamos el salt
             byte[] saltBytes = new byte[16];
-            new SecureRandom().nextBytes(saltBytes);
+            secureRandom.nextBytes(saltBytes);
             String salt = HexFormat.of().withUpperCase().formatHex(saltBytes); // para poder almcenarlo en usuario
 
             // generar hash
@@ -61,13 +70,17 @@ public class GestorDeUsuarios {
 
 
         } catch (Exception e) {
-            System.err.println("Algoritmo no disponible: " + e.getMessage());
+            String mensaje = "algoritmo no disponible ";
+            GestorLogs.logger.log(Level.SEVERE, mensaje, e);
             return false;
         }
 
     }
 
     public synchronized boolean validarUsuario(String usuario, String password) throws NoSuchAlgorithmException, InvalidKeySpecException {
+        if(usuario == null || usuario.isEmpty() ||password == null || password.isEmpty() ){
+            return false;
+        }
 
         for (Usuario user : listUsuariosExistentes) {
             if (user.getUsuario().equalsIgnoreCase(usuario)) {
@@ -81,8 +94,6 @@ public class GestorDeUsuarios {
                 //generamos el nuevo hash
                 try {
                     byte[] hasConSalt = factory.generateSecret(spec).getEncoded();
-
-
                     String hash = HexFormat.of().withUpperCase().formatHex(hasConSalt);
 
                     //lo camparamos con el has almacenado
@@ -92,13 +103,8 @@ public class GestorDeUsuarios {
                 } finally {
                     spec.clearPassword();
                 }
-
-
             }
-
         }
-
-
         return false;
     }
 }

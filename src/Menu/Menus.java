@@ -1,10 +1,34 @@
 package Menu;
+
 import Modelo.Usuario;
+
 import java.util.Scanner;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Menus {
+
+    public int menuPrincipal(Scanner scanner) {
+
+        int opcion;
+        do {
+            System.out.println("Sistema de subastas Online");
+            System.out.println("""
+                    1 - Registrar Usuario
+                    2 - Iniciar Sesion
+                    0 - Salir
+                    """);
+            try {
+                opcion = Integer.parseInt(scanner.nextLine());
+            } catch (Exception e) {
+                System.out.println("Solo se admiten enteros ,debes introducir una opcion valida ");
+                opcion = -1;
+
+            }
+        } while (opcion == -1);
+        return opcion;
+
+
+    }
 
     public Usuario registrarUsuario(Scanner scanner) {
 
@@ -32,6 +56,7 @@ public class Menus {
         ///EDAD
         Pattern patronEdad = Pattern.compile("[0-9]{1,3}");
         System.out.print("Introduce la edad: ");
+
         while (!scanner.hasNext(patronEdad)) {
             System.out.println("formato incorrecto");
             scanner.next();
@@ -39,7 +64,18 @@ public class Menus {
         }
         String edadTxt = scanner.next(patronEdad);
         int edad = Integer.parseInt(edadTxt);
+        while (edad <= 0 || edad >= 105) {
+            System.out.println("la edad tiene que ser distinta de 0 y menos a 105");
+            System.out.println("introduce la edad: ");
+            while (!scanner.hasNext(patronEdad)) {
+                System.out.println("formato incorrecto");
+                scanner.next();
+                System.out.print("Introduce la edad: ");
 
+            }
+            edadTxt = scanner.next(patronEdad);
+            edad = Integer.parseInt(edadTxt);
+        }
         ////EMAIL
         Pattern patronEmail = Pattern.compile("[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}");
         System.out.print("Introduce emial (ejemple@example.com): ");
@@ -63,13 +99,12 @@ public class Menus {
         ///PASSWORD
         Pattern patronPassword = Pattern.compile("(?=.*[a-zA-Z])(?=.*[0-9]).{8,}");
         System.out.print("Introduce password: ");
-        while (!scanner.hasNext(patronNombreUsuario)) {
+        while (!scanner.hasNext(patronPassword)) {
             System.out.println("Password incorrecto (mínimo 8 caracteres, una letra y un número");
             scanner.next();
             System.out.print("Introduce password: ");
         }
-        String password = scanner.next(patronNombreUsuario);
-
+        String password = scanner.next(patronPassword);
 
 
         return new Usuario(nombre, apellido, edad, email, user, password);
