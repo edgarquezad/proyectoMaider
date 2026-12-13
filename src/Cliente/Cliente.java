@@ -1,23 +1,28 @@
 package Cliente;
 
-import Menu.Menus;
+import Modelo.Puja;
 import Modelo.Usuario;
 import Utils.GestorLogs;
+import Vistas.Menus;
 
+import javax.crypto.*;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
+import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.util.Scanner;
 import java.util.logging.Level;
 
 public class Cliente {
     private static final Menus menus = new Menus();
-    private static Usuario usuario;
 
-
-    public static void main(String[] args) {
+    public static void main(String[] args){
         Scanner scanner = new Scanner(System.in);
+        Usuario usuario;
 
         try {
 
@@ -31,25 +36,37 @@ public class Cliente {
             ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
 
 
-            // Enviamos un mensaje de prueba
-            out.writeObject("Hola servidor, quiero conectarme");
+            // recibimos la clave publica RSA SERVIDOR
+            PublicKey publicKey = (PublicKey) in.readObject();
+
+            //Enviamos la clava publica
+            KeyGenerator keyGenerator= KeyGenerator.getInstance("AES");
+            keyGenerator.init(128);
+            SecretKey secretKeyCliente= keyGenerator.generateKey();
+
+            Cipher rsaCifrada = Cipher.getInstance("RSA");
+            rsaCifrada.init(Cipher.ENCRYPT_MODE,publicKey);
+            byte[]claveCifrada= rsaCifrada.doFinal(secretKeyCliente.getEncoded());
+
+            out.writeObject(claveCifrada);
             out.flush();
             // Recibimos la respuesta
             String respuesta = in.readObject().toString();
-            GestorLogs.logger.log(Level.INFO,"Respuesta del servidor " +respuesta);
+            GestorLogs.logger.log(Level.INFO, "Respuesta del servidor " + respuesta);
 
 
-            //mostrar menu Pricipañ
-            int opcion;
+            //mostrar menu
+            int opcionMenuPrincipal;
+            int opcionMenuSecundario;
             String res;
             do {
-                opcion = menus.menuPrincipal(scanner);
-                switch (opcion) {
+                opcionMenuPrincipal = menus.menuPrincipal(scanner);
+                switch (opcionMenuPrincipal) {
+                    //registrar usuario
                     case 1:
-                        out.writeObject(opcion);
-                        out.flush();
-
-                        out.writeObject(usuario = menus.registrarUsuario(scanner));
+                        out.writeObject(opcionMenuPrincipal);
+                        usuario = menus.registrarUsuario(scanner);
+                        out.writeObject(usuario);
                         out.flush();
 
                         res = in.readObject().toString();
@@ -57,20 +74,50 @@ public class Cliente {
                         System.out.println(res);
 
                         break;
+                        // validar usuario
                     case 2:
-
-                        out.writeObject(opcion);
+                        String lista = "";
+                        out.writeObject(opcionMenuPrincipal);
+                        usuario = menus.iniciarSession(scanner);
+                        byte[]password= usuario.getPassword().getBytes(StandardCharsets.UTF_8);
+                        Cipher cifradoAes= Cipher.getInstance("AES"):
+                        out.writeObject(usuario);
                         out.flush();
 
-                        out.writeObject(usuario = menus.iniciarSession(scanner));
-                        out.flush();
                         res = in.readObject().toString();
                         GestorLogs.logger.log(Level.INFO, res);
                         System.out.println(res);
+
+                        boolean autentifiacado = (boolean) in.readObject();
+                        if (autentifiacado) {
+                            do {
+                                opcionMenuSecundario = menus.menuSecundario(scanner);
+                                out.writeObject(opcionMenuSecundario);
+                                out.flush();
+                                if (opcionMenuSecundario == 1) {
+                                    lista = (String) in.readObject();
+                                    System.out.println(lista);
+                                } else if (opcionMenuSecundario == 2) {
+                                    lista = (String) in.readObject();
+                                    System.out.println(lista);
+                                    // realizar puja
+                                    Puja puja = menus.realziarPuja(scanner);
+                                    out.writeObject(puja);
+
+                                    //recibir respuesta
+                                    respuesta = in.readObject().toString();
+                                    System.out.println(respuesta);
+                                    System.out.println(lista);
+
+
+                                }
+                            }while (opcionMenuSecundario !=0);
+                        }
                         break;
+
 
                     case 0:
-                        out.writeObject(opcion);
+                        out.writeObject(opcionMenuPrincipal);
                         out.flush();
                         res = in.readObject().toString();
                         GestorLogs.logger.log(Level.INFO, res);
@@ -78,11 +125,10 @@ public class Cliente {
 
 
                         break;
-
-
                 }
 
-            } while (opcion != 0);
+
+            } while (opcionMenuPrincipal != 0);
 
 
             // Cerramos la conexión
@@ -92,6 +138,16 @@ public class Cliente {
                  ClassNotFoundException e) {
             GestorLogs.logger.log(Level.SEVERE, "Error en el cliente", e);
 
+        } catch (InvalidKeyException e) {
+            throw new RuntimeException(e);
+        } catch (IllegalBlockSizeException e) {
+            throw new RuntimeException(e);
+        } catch (BadPaddingException e) {
+            throw new RuntimeException(e);
+        } catch (NoSuchPaddingException e) {
+            throw new RuntimeException(e);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException(e);
         }
     }
 }

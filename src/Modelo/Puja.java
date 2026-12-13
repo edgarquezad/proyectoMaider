@@ -21,23 +21,14 @@ public class Puja implements Serializable {
         return id_Articulo;
     }
 
-    public void setId_Articulo(int id_Articulo) {
-        this.id_Articulo = id_Articulo;
-    }
 
     public String getUsuario() {
         return usuario;
     }
 
-    public void setUsuario(String usuario) {
-        this.usuario = usuario;
-    }
 
     public Double getImporte() {
         return importe;
     }
 
-    public void setImporte(Double importe) {
-        this.importe = importe;
-    }
 }

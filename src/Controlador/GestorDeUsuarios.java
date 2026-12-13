@@ -1,6 +1,8 @@
-package Modelo;
+package Controlador;
 
+import Modelo.Usuario;
 import Utils.GestorLogs;
+
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.security.MessageDigest;
@@ -16,6 +18,8 @@ import java.util.logging.Level;
 public class GestorDeUsuarios {
     private final List<Usuario> listUsuariosExistentes = new ArrayList<>();
     private final SecureRandom secureRandom = new SecureRandom();
+    private Usuario usuarioLogueado;
+
 
     public synchronized boolean registrarUsuario(Usuario usuario) {
         if (usuario == null
@@ -78,7 +82,7 @@ public class GestorDeUsuarios {
     }
 
     public synchronized boolean validarUsuario(String usuario, String password) throws NoSuchAlgorithmException, InvalidKeySpecException {
-        if(usuario == null || usuario.isEmpty() ||password == null || password.isEmpty() ){
+        if (usuario == null || usuario.isEmpty() || password == null || password.isEmpty()) {
             return false;
         }
 
