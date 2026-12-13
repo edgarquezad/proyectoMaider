@@ -10,8 +10,7 @@ import Utils.GestorLogs;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
+import java.io.*;
 import java.net.Socket;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -69,67 +68,70 @@ public class HiloCliente implements Runnable {
             // si se registra o inicia session
             while (!cliente.isClosed()) {
 
-
-                int opciones = (int) in.readObject();
+                int opciones = (int) descifrar((byte[]) in.readObject(), claveAES);
                 if (opciones == 1) {
-                    Usuario usuario = (Usuario) in.readObject();
+                    Usuario usuario = (Usuario) descifrar((byte[]) in.readObject(), claveAES);
                     boolean ok = gestorDeUsuarios.registrarUsuario(usuario);
                     if (ok) {
-                        out.writeObject("Usuario registrado con exito");
+                        out.writeObject(cifrar("Usuario registrado con exito", claveAES));
 
 
                     } else {
-                        out.writeObject("Usuario no se ha podido registrar");
+                        out.writeObject(cifrar("Usuario no se ha podido registrar", claveAES));
 
                     }
                     out.flush();
 
 
                 } else if (opciones == 2) {
-                    Usuario usuario = (Usuario) in.readObject();
+                    Usuario usuario = (Usuario) descifrar((byte[]) in.readObject(), claveAES);
                     autentificado = gestorDeUsuarios.validarUsuario(usuario.getUsuario(), usuario.getPassword());
 
 
                     if (autentificado) {
                         usuarioAutentificado = usuario;
-                        out.writeObject("Bienvenido: " + usuario.getUsuario() + "Usuario autentificado correctamente");
+                        out.writeObject(cifrar("Bienvenido: " + usuario.getUsuario() + " Usuario autentificado correctamente", claveAES));
                         out.flush();
 
                     } else {
-                        out.writeObject("Usuario o contraseña no existen o no son correctos");
+                        out.writeObject(cifrar("Usuario o contraseña no existen o no son correctos", claveAES));
+                        out.flush();
                     }
-                    out.writeObject(autentificado);
+                    out.writeObject(cifrar(autentificado, claveAES));
                     out.flush();
 
                     if (autentificado) {
                         int opcion;
                         do {
-                            opcion = (int) in.readObject();
+                            try {
+                                opcion = (int) descifrar((byte[]) in.readObject(), claveAES);
+                            } catch (Exception e) {
+                                GestorLogs.logger.log(Level.WARNING,"CIERRE DE cliente INESPERADO",e);
+                                break;
+                            }
                             if (opcion == 1) {
-                                out.writeObject(gestorDeArticulos.mostrarLista());
+                                out.writeObject(cifrar(gestorDeArticulos.mostrarLista(), claveAES));
                                 out.flush();
                             } else if (opcion == 2) {
-                                out.writeObject(gestorDeArticulos.mostrarLista());
+                                out.writeObject(cifrar(gestorDeArticulos.mostrarLista(), claveAES));
                                 out.flush();
                                 //recibir puja
-                                Puja pujaRecibida = (Puja) in.readObject();
-                                Puja puja = new Puja(pujaRecibida.getId_Articulo(),
-                                        usuarioAutentificado.getUsuario(),
-                                        pujaRecibida.getImporte());
+                                Puja pujaRecibida = (Puja) descifrar((byte[]) in.readObject(), claveAES);
+                                Puja puja = new Puja(pujaRecibida.getId_Articulo(), usuarioAutentificado.getUsuario(), pujaRecibida.getImporte());
                                 boolean realizarPuja = gestorDePujas.realizarPuja(puja);
                                 if (realizarPuja) {
-                                    out.writeObject("puja realizada correctamente");
+                                    out.writeObject(cifrar( "puja realizada correctamente",claveAES));
                                 } else {
-                                    out.writeObject("nos e ha podido realziar la puja");
+                                    out.writeObject(cifrar("nos e ha podido realziar la puja",claveAES));
                                 }
                                 out.flush();
                             }
                         } while (opcion != 0);
                     }
-                    ;
+
 
                 } else if (opciones == 0) {
-                    out.writeObject("conexion con el servidor cerrada");
+                    out.writeObject(cifrar("conexion con el servidor cerrada",claveAES));
                     out.flush();
                     break;
                 }
@@ -143,5 +145,31 @@ public class HiloCliente implements Runnable {
 
             GestorLogs.logger.log(Level.SEVERE, "no se puede comunicar con el usuario", e);
         }
+    }
+
+    public static byte[] cifrar(Object datos, SecretKey clave) throws Exception {
+        ByteArrayOutputStream flujoBytes = new ByteArrayOutputStream();
+        ObjectOutputStream flujoObjetos = new ObjectOutputStream(flujoBytes);
+
+        flujoObjetos.writeObject(datos);
+        flujoObjetos.flush();
+
+        Cipher aesCifrado = Cipher.getInstance("AES");
+        aesCifrado.init(Cipher.ENCRYPT_MODE, clave);
+
+        return aesCifrado.doFinal(flujoBytes.toByteArray());
+    }
+
+    public static Object descifrar(byte[] datosCifrados, SecretKey clave) throws Exception {
+
+        Cipher aesDescifrado = Cipher.getInstance("AES");
+        aesDescifrado.init(Cipher.DECRYPT_MODE, clave);
+
+        byte[] datosRecuperados = aesDescifrado.doFinal(datosCifrados);
+
+        ByteArrayInputStream flujoBytes = new ByteArrayInputStream(datosRecuperados);
+        ObjectInputStream flujoObjetos = new ObjectInputStream(flujoBytes);
+
+        return flujoObjetos.readObject();
     }
 }

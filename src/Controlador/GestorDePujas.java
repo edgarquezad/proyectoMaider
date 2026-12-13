@@ -34,7 +34,7 @@ public class GestorDePujas {
             }
             articulo.setPrecioActual(puja.getImporte());
             articulo.setMejorPostor(puja.getUsuario());
-            controlCatalogo.release();
+
             return true;
 
         } catch (InterruptedException e) {
