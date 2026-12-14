@@ -2,6 +2,7 @@ package Controlador;
 
 import Modelo.Articulo;
 import Modelo.Puja;
+import Modelo.Usuario;
 
 import java.util.concurrent.Semaphore;
 
@@ -13,12 +14,13 @@ public class GestorDePujas {
         this.gestorArticulos = articulos;
     }
 
-    public boolean realizarPuja(Puja puja) {
+    public boolean realizarPuja(Puja puja ,String usuarioAutentificado) {
+
         Semaphore controlCatalogo = gestorArticulos.getControlCatalogo();
-        boolean permisoadquirido = false;
+        boolean permisoAdquirido = false;
         try {
             controlCatalogo.acquire();
-           permisoadquirido= true;
+           permisoAdquirido= true;
 
             if (puja == null) {
                 return false;
@@ -33,7 +35,7 @@ public class GestorDePujas {
                 return false;
             }
             articulo.setPrecioActual(puja.getImporte());
-            articulo.setMejorPostor(puja.getUsuario());
+            articulo.setMejorPostor(usuarioAutentificado);
 
             return true;
 
@@ -41,7 +43,7 @@ public class GestorDePujas {
            Thread.currentThread().interrupt();
            return false;
         }finally {
-            if (permisoadquirido){
+            if (permisoAdquirido){
                 controlCatalogo.release();
             }
         }

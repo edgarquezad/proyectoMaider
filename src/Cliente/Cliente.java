@@ -20,9 +20,11 @@ public class Cliente {
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
         Usuario usuario;
+        String respuesta;
+        int opcionMenuPrincipal;
+        int opcionMenuSecundario;
 
         try {
-
             // Conectamos con el servidor
             Socket socket = new Socket("localhost", 8888);
             GestorLogs.logger.log(Level.INFO, "Conectado al servidor de subastas");
@@ -32,11 +34,10 @@ public class Cliente {
             out.flush();
             ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
 
-
             // recibimos la clave publica RSA SERVIDOR
             PublicKey publicKey = (PublicKey) in.readObject();
 
-            //Enviamos la clava publica
+            //Enviamos la clava publica AES
             KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
             keyGenerator.init(128);
             SecretKey secretKeyCliente = keyGenerator.generateKey();
@@ -47,21 +48,19 @@ public class Cliente {
 
             out.writeObject(claveCifrada);
             out.flush();
-            // Recibimos la respuesta
-            String respuesta = in.readObject().toString();
+            //
+            respuesta = in.readObject().toString();
             GestorLogs.logger.log(Level.INFO, "Respuesta del servidor " + respuesta);
 
 
             //mostrar menu
-            int opcionMenuPrincipal;
-            int opcionMenuSecundario;
-            String res;
+
+
+            String lista = "";
             do {
                 opcionMenuPrincipal = menus.menuPrincipal(scanner);
-
                 out.writeObject(cifrar(opcionMenuPrincipal, secretKeyCliente));
                 out.flush();
-
 
                 switch (opcionMenuPrincipal) {
                     //registrar usuario
@@ -70,22 +69,21 @@ public class Cliente {
                         out.writeObject(cifrar(usuario, secretKeyCliente));
                         out.flush();
 
-                        res = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
-                        GestorLogs.logger.log(Level.INFO, res);
-                        System.out.println(res);
+                        respuesta = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                        GestorLogs.logger.log(Level.INFO, respuesta);
+                        System.out.println(respuesta);
 
                         break;
-                    // validar usuario
-                    case 2:
-                        String lista = "";
 
+                    case 2:
+                        // validar usuario
                         usuario = menus.iniciarSession(scanner);
                         out.writeObject(cifrar(usuario, secretKeyCliente));
                         out.flush();
 
-                        res = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
-                        GestorLogs.logger.log(Level.INFO, res);
-                        System.out.println(res);
+                        respuesta = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                        GestorLogs.logger.log(Level.INFO, respuesta);
+                        System.out.println(respuesta);
 
                         boolean autentifiacado = (boolean) descifrar((byte[]) in.readObject(), secretKeyCliente);
                         if (autentifiacado) {
@@ -116,9 +114,9 @@ public class Cliente {
 
 
                     case 0:
-                        res = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
-                        GestorLogs.logger.log(Level.INFO, res);
-                        System.out.println(res);
+                        respuesta = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                        GestorLogs.logger.log(Level.INFO, respuesta);
+                        System.out.println(respuesta);
 
                         break;
                 }

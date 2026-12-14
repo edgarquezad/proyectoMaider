@@ -48,7 +48,6 @@ public class GestorDeArticulos {
 
 
             }
-            controlCatalogo.release();
             return result;
 
         } catch (InterruptedException e) {
