@@ -4,6 +4,7 @@ import Controlador.GestorDeArticulos;
 import Controlador.GestorDePujas;
 import Controlador.GestorDeUsuarios;
 import Modelo.Puja;
+import Modelo.ResultadoPuja;
 import Modelo.Usuario;
 import Utils.GestorLogs;
 
@@ -90,7 +91,7 @@ public class HiloCliente implements Runnable {
 
                     case 2:
                         usuario = (Usuario) descifrar((byte[]) in.readObject(), claveAES);
-                       boolean autentificado = gestorDeUsuarios.validarUsuario(usuario.getUsuario(), usuario.getPassword());
+                        boolean autentificado = gestorDeUsuarios.validarUsuario(usuario.getUsuario(), usuario.getPassword());
 
                         if (autentificado) {
                             usuarioAutentificado = usuario.getUsuario();
@@ -129,18 +130,12 @@ public class HiloCliente implements Runnable {
                                     comprobarFirma.initVerify(clienteClavePublicaRSA);
                                     String datos = pujaRecibida.getId_Articulo() + "|" + pujaRecibida.getImporte();
                                     comprobarFirma.update(datos.getBytes(StandardCharsets.UTF_8));
-                                    boolean check = comprobarFirma.verify(firma);
-                                    if (check) {
-                                        boolean realizarPuja = gestorDePujas.realizarPuja(pujaRecibida, usuarioAutentificado);
-                                        if (realizarPuja) {
-                                            out.writeObject(cifrar("puja realizada correctamente", claveAES));
-                                        } else {
-                                            out.writeObject(cifrar("no se ha podido realizar la puja", claveAES));
-                                        }
+                                    boolean firmaValida = comprobarFirma.verify(firma);
 
-                                    } else {
-                                        out.writeObject(cifrar("firma no verificada", claveAES));
-                                    }
+                                    ResultadoPuja realizarPuja = gestorDePujas.realizarPuja(pujaRecibida,
+                                            usuarioAutentificado,firmaValida );
+                                    out.writeObject(cifrar(realizarPuja, claveAES));
+
                                     out.flush();
                                 }
 
@@ -163,7 +158,7 @@ public class HiloCliente implements Runnable {
             cliente.close();
 
         } catch (Exception e) {
-
+            e.printStackTrace();
             GestorLogs.logger.log(Level.SEVERE, "no se puede comunicar con el usuario", e);
         }
     }

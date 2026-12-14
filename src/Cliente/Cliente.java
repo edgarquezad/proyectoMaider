@@ -1,12 +1,12 @@
 package Cliente;
 
 import Modelo.Puja;
+import Modelo.ResultadoPuja;
 import Modelo.Usuario;
 import Utils.GestorLogs;
 import Vistas.Menus;
 
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -33,9 +33,9 @@ public class Cliente {
 
         try {
             //generacion de clave publica privada cliente
-            KeyPair keyPair =GeneracionClaves.generatorKeys();
-           PrivateKey clientePrivateKey = keyPair.getPrivate();
-           PublicKey clientePublicKey= keyPair.getPublic();
+            KeyPair keyPair = GeneracionClaves.generatorKeys();
+            PrivateKey clientePrivateKey = keyPair.getPrivate();
+            PublicKey clientePublicKey = keyPair.getPublic();
 
             // Conectamos con el servidor
             Socket socket = new Socket("localhost", 8888);
@@ -57,7 +57,7 @@ public class Cliente {
             out.writeObject(claveCifrada);
             out.flush();
             //eviamos la clave publica del cleinte -> servidor
-            out.writeObject(cifrar(clientePublicKey,claveAES));
+            out.writeObject(cifrar(clientePublicKey, claveAES));
             out.flush();
             //RECIBIR RESPUTA DE CONECCION
             respuesta = in.readObject().toString();
@@ -111,21 +111,24 @@ public class Cliente {
                                     System.out.println(lista);
                                     // realizar puja
                                     Puja puja = menus.realziarPuja(scanner);
+
+                                    //firma
                                     Signature firmaDigital = Signature.getInstance("SHA256withRSA");
                                     firmaDigital.initSign(clientePrivateKey);
-                                 //   int datosFirma= puja.getId_Articulo();
-                                 //   double datos = puja.getImporte().byteValue();
-                                    String datos = puja.getId_Articulo() +"|"+puja.getImporte();
+                                    String datos = puja.getId_Articulo() + "|" + puja.getImporte();
                                     firmaDigital.update(datos.getBytes(StandardCharsets.UTF_8));
-                                    byte[]firma = firmaDigital.sign();
-                                    //envio de aes y firma
+                                    byte[] firma = firmaDigital.sign();
+
+                                    //envio de puja y firma
                                     out.writeObject(cifrar(puja, claveAES));
-                                    out.writeObject(cifrar(firma,claveAES));
+                                    out.writeObject(cifrar(firma, claveAES));
                                     out.flush();
 
                                     //recibir respuesta
-                                    respuesta = (String) descifrar((byte[]) in.readObject(), claveAES);
-                                    System.out.println(respuesta);
+                                    ResultadoPuja resultado = (ResultadoPuja) descifrar((byte[]) in.readObject(), claveAES);
+                                    System.out.println("Código de transacción: " + resultado.getCodigoTransaccion());
+                                    System.out.println("Estado de la puja: " + resultado.getEstadoPuja());
+                                    System.out.println("Mensaje: " + resultado.getMensaje());
 
 
                                 }
