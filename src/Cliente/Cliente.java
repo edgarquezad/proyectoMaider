@@ -8,9 +8,16 @@ import Vistas.Menus;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
-import java.io.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.Signature;
 import java.util.Scanner;
 import java.util.logging.Level;
 
@@ -25,6 +32,11 @@ public class Cliente {
         int opcionMenuSecundario;
 
         try {
+            //generacion de clave publica privada cliente
+            KeyPair keyPair =GeneracionClaves.generatorKeys();
+           PrivateKey clientePrivateKey = keyPair.getPrivate();
+           PublicKey clientePublicKey= keyPair.getPublic();
+
             // Conectamos con el servidor
             Socket socket = new Socket("localhost", 8888);
             GestorLogs.logger.log(Level.INFO, "Conectado al servidor de subastas");
@@ -35,41 +47,40 @@ public class Cliente {
             ObjectInputStream in = new ObjectInputStream(socket.getInputStream());
 
             // recibimos la clave publica RSA SERVIDOR
-            PublicKey publicKey = (PublicKey) in.readObject();
+            PublicKey servidorPublicKey = (PublicKey) in.readObject();
 
             //Enviamos la clava publica AES
-            KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
-            keyGenerator.init(128);
-            SecretKey secretKeyCliente = keyGenerator.generateKey();
-
-            Cipher rsaCifrada = Cipher.getInstance("RSA");
-            rsaCifrada.init(Cipher.ENCRYPT_MODE, publicKey);
-            byte[] claveCifrada = rsaCifrada.doFinal(secretKeyCliente.getEncoded());
-
+            SecretKey claveAES = GeneracionClaves.generarAES(); // generamos con el metodo GeneracionClaves
+            Cipher cifradoRSA = Cipher.getInstance("RSA");
+            cifradoRSA.init(Cipher.ENCRYPT_MODE, servidorPublicKey);
+            byte[] claveCifrada = cifradoRSA.doFinal(claveAES.getEncoded());
             out.writeObject(claveCifrada);
             out.flush();
-            //
+            //eviamos la clave publica del cleinte -> servidor
+            out.writeObject(cifrar(clientePublicKey,claveAES));
+            out.flush();
+            //RECIBIR RESPUTA DE CONECCION
             respuesta = in.readObject().toString();
             GestorLogs.logger.log(Level.INFO, "Respuesta del servidor " + respuesta);
 
 
-            //mostrar menu
+            //mostrar menu -- ---------------------
 
 
             String lista = "";
             do {
                 opcionMenuPrincipal = menus.menuPrincipal(scanner);
-                out.writeObject(cifrar(opcionMenuPrincipal, secretKeyCliente));
+                out.writeObject(cifrar(opcionMenuPrincipal, claveAES));
                 out.flush();
 
                 switch (opcionMenuPrincipal) {
                     //registrar usuario
                     case 1:
                         usuario = menus.registrarUsuario(scanner);
-                        out.writeObject(cifrar(usuario, secretKeyCliente));
+                        out.writeObject(cifrar(usuario, claveAES));
                         out.flush();
 
-                        respuesta = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                        respuesta = (String) descifrar((byte[]) in.readObject(), claveAES);
                         GestorLogs.logger.log(Level.INFO, respuesta);
                         System.out.println(respuesta);
 
@@ -78,32 +89,42 @@ public class Cliente {
                     case 2:
                         // validar usuario
                         usuario = menus.iniciarSession(scanner);
-                        out.writeObject(cifrar(usuario, secretKeyCliente));
+                        out.writeObject(cifrar(usuario, claveAES));
                         out.flush();
 
-                        respuesta = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                        respuesta = (String) descifrar((byte[]) in.readObject(), claveAES);
                         GestorLogs.logger.log(Level.INFO, respuesta);
                         System.out.println(respuesta);
 
-                        boolean autentifiacado = (boolean) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                        boolean autentifiacado = (boolean) descifrar((byte[]) in.readObject(), claveAES);
                         if (autentifiacado) {
                             do {
                                 opcionMenuSecundario = menus.menuSecundario(scanner);
-                                out.writeObject(cifrar(opcionMenuSecundario, secretKeyCliente));
+                                out.writeObject(cifrar(opcionMenuSecundario, claveAES));
                                 out.flush();
                                 if (opcionMenuSecundario == 1) {
-                                    lista = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                                    //recibimos la lista de articulos
+                                    lista = (String) descifrar((byte[]) in.readObject(), claveAES);
                                     System.out.println(lista);
                                 } else if (opcionMenuSecundario == 2) {
-                                    lista = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                                    lista = (String) descifrar((byte[]) in.readObject(), claveAES);
                                     System.out.println(lista);
                                     // realizar puja
                                     Puja puja = menus.realziarPuja(scanner);
-                                    out.writeObject(cifrar(puja, secretKeyCliente));
+                                    Signature firmaDigital = Signature.getInstance("SHA256withRSA");
+                                    firmaDigital.initSign(clientePrivateKey);
+                                 //   int datosFirma= puja.getId_Articulo();
+                                 //   double datos = puja.getImporte().byteValue();
+                                    String datos = puja.getId_Articulo() +"|"+puja.getImporte();
+                                    firmaDigital.update(datos.getBytes(StandardCharsets.UTF_8));
+                                    byte[]firma = firmaDigital.sign();
+                                    //envio de aes y firma
+                                    out.writeObject(cifrar(puja, claveAES));
+                                    out.writeObject(cifrar(firma,claveAES));
                                     out.flush();
 
                                     //recibir respuesta
-                                    respuesta = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                                    respuesta = (String) descifrar((byte[]) in.readObject(), claveAES);
                                     System.out.println(respuesta);
 
 
@@ -114,10 +135,9 @@ public class Cliente {
 
 
                     case 0:
-                        respuesta = (String) descifrar((byte[]) in.readObject(), secretKeyCliente);
+                        respuesta = (String) descifrar((byte[]) in.readObject(), claveAES);
                         GestorLogs.logger.log(Level.INFO, respuesta);
                         System.out.println(respuesta);
-
                         break;
                 }
 
@@ -128,12 +148,9 @@ public class Cliente {
             // Cerramos la conexión
             socket.close();
 
-        } catch (IOException |
-                 ClassNotFoundException e) {
-            GestorLogs.logger.log(Level.SEVERE, "Error en el cliente", e);
 
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            GestorLogs.logger.log(Level.SEVERE, "Error en el cliente", e);
         }
     }
 

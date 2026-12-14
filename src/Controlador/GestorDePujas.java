@@ -8,7 +8,7 @@ import java.util.concurrent.Semaphore;
 
 public class GestorDePujas {
 
-    private GestorDeArticulos gestorArticulos;
+    private final GestorDeArticulos gestorArticulos;
 
     public GestorDePujas(GestorDeArticulos articulos) {
         this.gestorArticulos = articulos;
@@ -25,7 +25,7 @@ public class GestorDePujas {
             if (puja == null) {
                 return false;
             }
-            //ARTICULO EXISTE
+
             Articulo articulo = gestorArticulos.buscarPorId(puja.getId_Articulo());
             if (articulo == null) {
                 return false;

@@ -15,25 +15,27 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.Signature;
 import java.util.logging.Level;
 
 public class HiloCliente implements Runnable {
 
-    private Socket cliente;
-    private PublicKey publicKey;
-    private PrivateKey privateKey;
-    private GestorDeUsuarios gestorDeUsuarios;
-    private GestorDeArticulos gestorDeArticulos;
-    private GestorDePujas gestorDePujas;
-    private boolean autentificado = false;
-    private Usuario usuarioAutentificado;
+    private final Socket cliente;
+    private final PublicKey servidorPublicKey;
+    private final PrivateKey servidorPrivateKey;
+    private final GestorDeUsuarios gestorDeUsuarios;
+    private final GestorDeArticulos gestorDeArticulos;
+    private final GestorDePujas gestorDePujas;
+    private String usuarioAutentificado;
+    Usuario usuario;
 
     public HiloCliente(Socket cliente, PublicKey publicKey, PrivateKey privateKey, GestorDeUsuarios gestorDeUsuarios, GestorDeArticulos gestorDeArticulos, GestorDePujas gestorDePujas) {
         this.cliente = cliente;
-        this.publicKey = publicKey;
-        this.privateKey = privateKey;
+        this.servidorPublicKey = publicKey;
+        this.servidorPrivateKey = privateKey;
         this.gestorDeUsuarios = gestorDeUsuarios;
         this.gestorDeArticulos = gestorDeArticulos;
         this.gestorDePujas = gestorDePujas;
@@ -48,98 +50,111 @@ public class HiloCliente implements Runnable {
             out.flush();
             ObjectInputStream in = new ObjectInputStream(cliente.getInputStream());
 
-            //ENVIAMOS LA CLAVE PUBLICA RSA
-            out.writeObject(publicKey);
+            //ENVIAMOS LA CLAVE PUBLICA RSA servidor
+            out.writeObject(servidorPublicKey);
             out.flush();
 
             // Recibimos la clave AES cifrada
             byte[] clavecifrada = (byte[]) in.readObject();
-
             //desciframos
-            Cipher rsa = Cipher.getInstance("RSA");
-            rsa.init(Cipher.DECRYPT_MODE, privateKey);
-            byte[] claveDescifrada = rsa.doFinal(clavecifrada);
+            Cipher decencriptadoRSA = Cipher.getInstance("RSA");
+            decencriptadoRSA.init(Cipher.DECRYPT_MODE, servidorPrivateKey);
+            byte[] claveDescifrada = decencriptadoRSA.doFinal(clavecifrada);
             SecretKey claveAES = new SecretKeySpec(claveDescifrada, "AES");
 
+            //obtenemos la clave publica cliente
+            PublicKey clienteClavePublicaRSA = (PublicKey) descifrar((byte[]) in.readObject(), claveAES);
 
-            // Enviamos una respuesta
+            // Enviamos una REPSUTA DE CONECCION
             out.writeObject("Bienvenido al servidor de subastas");
             out.flush();
 
-            // si se registra o inicia session
+            // si se registra o inicia session --------------------------------------------------
+
             while (!cliente.isClosed()) {
 
                 int opciones = (int) descifrar((byte[]) in.readObject(), claveAES);
-                if (opciones == 1) {
-                    Usuario usuario = (Usuario) descifrar((byte[]) in.readObject(), claveAES);
-                    boolean ok = gestorDeUsuarios.registrarUsuario(usuario);
-                    if (ok) {
-                        out.writeObject(cifrar("Usuario registrado con exito", claveAES));
+                //REGISTRAR USUARIO
+                switch (opciones) {
+                    case 1:
+                        usuario = (Usuario) descifrar((byte[]) in.readObject(), claveAES);
+                        boolean ok = gestorDeUsuarios.registrarUsuario(usuario);
+                        if (ok) {
+                            out.writeObject(cifrar("Usuario registrado con exito", claveAES));
+                        } else {
+                            out.writeObject(cifrar("Usuario no se ha podido registrar", claveAES));
 
+                        }
+                        out.flush();
+                        break;
 
-                    } else {
-                        out.writeObject(cifrar("Usuario no se ha podido registrar", claveAES));
+                    case 2:
+                        usuario = (Usuario) descifrar((byte[]) in.readObject(), claveAES);
+                       boolean autentificado = gestorDeUsuarios.validarUsuario(usuario.getUsuario(), usuario.getPassword());
 
-                    }
-                    out.flush();
+                        if (autentificado) {
+                            usuarioAutentificado = usuario.getUsuario();
+                            out.writeObject(cifrar("Bienvenido: " + usuario.getNombre() + " Usuario autentificado correctamente", claveAES));
+                            out.flush();
 
-
-                } else if (opciones == 2) {
-
-                    Usuario usuario = (Usuario) descifrar((byte[]) in.readObject(), claveAES);
-                    autentificado = gestorDeUsuarios.validarUsuario(usuario.getUsuario(), usuario.getPassword());
-
-                    if (autentificado) {
-                        usuarioAutentificado = usuario;
-                        out.writeObject(cifrar("Bienvenido: " + usuario.getUsuario() + " Usuario autentificado correctamente", claveAES));
+                        } else {
+                            out.writeObject(cifrar("Usuario o contraseña no existen o no son correctos", claveAES));
+                            out.flush();
+                        }
+                        out.writeObject(cifrar(autentificado, claveAES));
                         out.flush();
 
-                    } else {
-                        out.writeObject(cifrar("Usuario o contraseña no existen o no son correctos", claveAES));
-                        out.flush();
-                    }
-                    out.writeObject(cifrar(autentificado, claveAES));
-                    out.flush();
-
-                    if (autentificado) {
-                        int opcion;
-                        do {
-                            try {
-                                opcion = (int) descifrar((byte[]) in.readObject(), claveAES);
-                            } catch (Exception e) {
-                                GestorLogs.logger.log(Level.WARNING, "CIERRE DE cliente INESPERADO", e);
-                                break;
-                            }
-                            if (opcion == 1) {
-                                out.writeObject(cifrar(gestorDeArticulos.mostrarLista(), claveAES));
-                                out.flush();
-                            } else if (opcion == 2) {
-                                // enviamos la lista de articulos
-                                out.writeObject(cifrar(gestorDeArticulos.mostrarLista(), claveAES));
-                                out.flush();
-                                //recibir puja
-
-                                Puja pujaRecibida = (Puja) descifrar((byte[]) in.readObject(), claveAES);
-
-                                boolean realizarPuja = gestorDePujas.realizarPuja(pujaRecibida, usuarioAutentificado.getUsuario());
-
-                                if (realizarPuja) {
-                                    out.writeObject(cifrar("puja realizada correctamente", claveAES));
-                                } else {
-                                    out.writeObject(cifrar("nos e ha podido realziar la puja", claveAES));
+                        if (autentificado) {
+                            int opcion;
+                            do {
+                                try {
+                                    opcion = (int) descifrar((byte[]) in.readObject(), claveAES);
+                                } catch (Exception e) {
+                                    GestorLogs.logger.log(Level.WARNING, "CIERRE DE cliente INESPERADO", e);
+                                    break;
                                 }
-                                out.flush();
+                                if (opcion == 1) {
+                                    //enviamos la lita de articulos
+                                    out.writeObject(cifrar(gestorDeArticulos.mostrarLista(), claveAES));
+                                    out.flush();
+                                } else if (opcion == 2) {
+                                    // enviamos la lista de articulos
+                                    out.writeObject(cifrar(gestorDeArticulos.mostrarLista(), claveAES));
+                                    out.flush();
+                                    //recibir puja
+                                    Puja pujaRecibida = (Puja) descifrar((byte[]) in.readObject(), claveAES);
+                                    //recibirFirma
+                                    byte[] firma = (byte[]) descifrar((byte[]) in.readObject(), claveAES);
+                                    Signature comprobarFirma = Signature.getInstance("SHA256withRSA");
+                                    comprobarFirma.initVerify(clienteClavePublicaRSA);
+                                    String datos = pujaRecibida.getId_Articulo() + "|" + pujaRecibida.getImporte();
+                                    comprobarFirma.update(datos.getBytes(StandardCharsets.UTF_8));
+                                    boolean check = comprobarFirma.verify(firma);
+                                    if (check) {
+                                        boolean realizarPuja = gestorDePujas.realizarPuja(pujaRecibida, usuarioAutentificado);
+                                        if (realizarPuja) {
+                                            out.writeObject(cifrar("puja realizada correctamente", claveAES));
+                                        } else {
+                                            out.writeObject(cifrar("no se ha podido realizar la puja", claveAES));
+                                        }
+
+                                    } else {
+                                        out.writeObject(cifrar("firma no verificada", claveAES));
+                                    }
+                                    out.flush();
+                                }
+
+                            } while (opcion != 0);
 
 
-                            }
-                        } while (opcion != 0);
-                    }
+                        }
+                        break;
+                    case 0:
+                        out.writeObject(cifrar("Conexión con el servidor cerrada", claveAES));
+                        out.flush();
+                        cliente.close();
+                        return;
 
-
-                } else if (opciones == 0) {
-                    out.writeObject(cifrar("conexion con el servidor cerrada", claveAES));
-                    out.flush();
-                    break;
                 }
 
 
